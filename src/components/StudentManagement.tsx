@@ -327,7 +327,7 @@ export default function StudentManagement({
                         >
                           <Info className="w-4 h-4" />
                         </button>
-                        {sessionRole === 'master' && (
+                        {(sessionRole === 'master' || sessionRole === 'staff') && (
                           <button
                             onClick={() => setStudentToDelete(s)}
                             className="p-2 bg-rose-50 text-rose-500 hover:bg-rose-100 rounded-xl cursor-pointer transition border border-rose-100"
@@ -359,8 +359,8 @@ export default function StudentManagement({
         confirmText="Yes, Delete Record"
         cancelText="Cancel"
         type="danger"
-        requireReason={true}
-        reasonPlaceholder="लिखें कि छात्र को क्यों हटाया जा रहा है (उदा. कोर्स पूरा हुआ, हॉस्टल छोड़ दिया, आदि)..."
+        requireReason={false}
+        reasonPlaceholder="लिखें कि छात्र को क्यों हटाया जा रहा है (वैकल्पिक)..."
       />
 
       {/* Share Admission Form Link Modal */}

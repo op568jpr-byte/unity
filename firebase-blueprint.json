@@ -117,9 +117,26 @@
         "lateFee": { "type": "number" }
       },
       "required": ["name", "phone", "address", "email", "upi", "lateFee"]
+    },
+    "DeletedStudentId": {
+      "title": "DeletedStudentId",
+      "description": "Tombstone record for permanently removed students",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "number" },
+        "studentName": { "type": "string" },
+        "mobile": { "type": "string" },
+        "deletedAt": { "type": "string" }
+      },
+      "required": ["id", "deletedAt"]
     }
   },
   "firestore": {
+    "/deletedStudentIds/{id}": {
+      "schema": "DeletedStudentId",
+      "description": "Blacklist of deleted students to prevent resurrection"
+    },
     "/students/{studentId}": {
       "schema": "Student",
       "description": "Collection of all students in Unity Boys Hostel"

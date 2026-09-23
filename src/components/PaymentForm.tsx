@@ -147,24 +147,11 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
   const handleStudentChange = (id: number) => {
     setStudentId(id);
     setErrorMsg(null);
-    const s = students.find(x => x.id === id);
-    if (s) {
-      if (paymentScheme === 'Security Deposit') {
-        setAmount(s.securityDeposit && s.securityDeposit > 0 ? s.securityDeposit : 2000);
-      } else {
-        setAmount(s.due > 0 ? s.due : s.fee);
-      }
-    }
+    setAmount(0);
   };
 
   const handleSchemeChange = (newScheme: string) => {
     setPaymentScheme(newScheme);
-    if (newScheme === 'Security Deposit' && studentId) {
-      const s = students.find(x => x.id === studentId);
-      if (s && s.securityDeposit && s.securityDeposit > 0) {
-        setAmount(s.securityDeposit);
-      }
-    }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -265,7 +252,7 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
           <option value="">-- Choose Student From List --</option>
           {filteredStudents.map(s => (
             <option key={s.id} value={s.id}>
-              {s.name} (Room {s.room} • Deposit: ₹{s.fee} • Due Amt: ₹{s.due})
+              {s.name} (Room {s.room})
             </option>
           ))}
           {filteredStudents.length === 0 && (
@@ -283,26 +270,10 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
           const selStudent = students.find(s => s.id === studentId);
           if (!selStudent) return null;
           return (
-            <div className="p-2.5 bg-white rounded-xl border border-gray-250 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <span className="font-extrabold text-gray-800">{selStudent.name}</span>
-                <span className="text-gray-400 font-semibold ml-1.5">(कमरा {selStudent.room})</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                <span className="px-2 py-0.5 rounded-md font-bold bg-orange-50 text-[#FF6B35] border border-orange-200">
-                  प्लान: {selStudent.installmentType || 'Monthly'}
-                </span>
-                {selStudent.yearlyTotalFee ? (
-                  <span className="px-2 py-0.5 rounded-md font-bold bg-slate-100 text-slate-700">
-                    पैकेज: ₹{selStudent.yearlyTotalFee.toLocaleString('en-IN')}
-                  </span>
-                ) : null}
-                <span className="px-2 py-0.5 rounded-md font-bold bg-emerald-50 text-emerald-700">
-                  जमा: ₹{(selStudent.paid || 0).toLocaleString('en-IN')}
-                </span>
-                <span className="px-2 py-0.5 rounded-md font-bold bg-rose-50 text-rose-700">
-                  बकाया: ₹{(selStudent.due || 0).toLocaleString('en-IN')}
-                </span>
+            <div className="p-3 bg-white rounded-xl border border-gray-200 flex items-center justify-between text-xs shadow-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-extrabold text-gray-900 text-sm">{selStudent.name}</span>
+                <span className="text-gray-600 font-bold bg-gray-100 px-2.5 py-1 rounded-lg">कमरा {selStudent.room}</span>
               </div>
             </div>
           );

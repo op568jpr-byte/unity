@@ -208,10 +208,21 @@ async function startServer() {
   // Delete submission once approved or if removed
   app.delete('/api/submissions/:id', (req, res) => {
     try {
-      const id = req.params.id;
+      const id = String(req.params.id);
+      const queryMobile = req.query.mobile ? String(req.query.mobile).replace(/\D/g, '') : '';
       const existing = getSubmissions();
-      const filtered = existing.filter((s) => String(s.id) !== String(id));
+      const filtered = existing.filter((s) => {
+        if (String(s.id) === id) return false;
+        if (queryMobile && queryMobile.length >= 10 && s.mobile) {
+          const cleanSubMobile = String(s.mobile).replace(/\D/g, '');
+          if (cleanSubMobile === queryMobile || cleanSubMobile.endsWith(queryMobile) || queryMobile.endsWith(cleanSubMobile)) {
+            return false;
+          }
+        }
+        return true;
+      });
       saveSubmissions(filtered);
+      console.log(`[Hostel Server] Deleted student submission ${id}${queryMobile ? ` (mobile: ${queryMobile})` : ''}. Remaining: ${filtered.length}`);
       res.json({ success: true, count: filtered.length });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });

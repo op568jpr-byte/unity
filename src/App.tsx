@@ -121,10 +121,47 @@ const safeStorage = {
 
 export default function App() {
   // --- DATABASE LOCAL STATE ENGINE ---
+  const [deletedStudentIds, setDeletedStudentIds] = useState<Set<string>>(() => {
+    try {
+      const cachedDeleted = safeStorage.getItem('ubh_deleted_student_ids');
+      if (cachedDeleted) {
+        const arr = JSON.parse(cachedDeleted);
+        if (Array.isArray(arr)) return new Set(arr.map(String));
+      }
+    } catch (e) {}
+    return new Set<string>();
+  });
+
+  const isStudentDeleted = (id: string | number, mobile?: string, activeSet?: Set<string>): boolean => {
+    const sId = String(id);
+    const delSet = activeSet || deletedStudentIds;
+    if (delSet.has(sId)) return true;
+    try {
+      const cached = safeStorage.getItem('ubh_deleted_student_ids');
+      if (cached) {
+        const arr: string[] = JSON.parse(cached);
+        if (arr.includes(sId)) return true;
+        if (mobile) {
+          const clean = String(mobile).replace(/\D/g, '');
+          if (clean.length >= 10 && arr.some(item => item === `mob:${clean}`)) return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  };
+
   const [students, setStudents] = useState<Student[]>(() => {
     try {
+      const cachedDeleted = safeStorage.getItem('ubh_deleted_student_ids');
+      const delList: string[] = cachedDeleted ? JSON.parse(cachedDeleted) : [];
+      const delSet = new Set(delList.map(String));
       const cached = safeStorage.getItem('ubh_students');
-      return cached ? JSON.parse(cached) : INITIAL_STUDENTS;
+      const list: Student[] = cached ? JSON.parse(cached) : INITIAL_STUDENTS;
+      return list.filter(s => {
+        const sId = String(s.id);
+        const sMob = s.mobile ? String(s.mobile).replace(/\D/g, '') : '';
+        return !delSet.has(sId) && !(sMob.length >= 10 && delSet.has(`mob:${sMob}`));
+      });
     } catch (e) {
       return INITIAL_STUDENTS;
     }
@@ -214,10 +251,38 @@ export default function App() {
       if (!res.ok) return;
       const json = await res.json();
       if (json.success && Array.isArray(json.submissions) && json.submissions.length > 0) {
+        // Read the latest deleted student IDs
+        const cachedDel = safeStorage.getItem('ubh_deleted_student_ids');
+        const delSet = new Set<string>(cachedDel ? JSON.parse(cachedDel).map(String) : Array.from(deletedStudentIds));
+
+        // Proactively purge any server submissions that have been marked deleted!
+        for (const sub of json.submissions) {
+          const subId = String(sub.id);
+          const subMob = sub.mobile ? String(sub.mobile).replace(/\D/g, '') : '';
+          const isMarked = delSet.has(subId) || (subMob.length >= 10 && delSet.has(`mob:${subMob}`));
+          if (isMarked) {
+            fetch(`/api/submissions/${sub.id}?mobile=${encodeURIComponent(sub.mobile || '')}`, { method: 'DELETE' }).catch(() => {});
+            deleteDocument('students', sub.id).catch(() => {});
+          }
+        }
+
+        const validSubmissions = json.submissions.filter(sub => {
+          const subId = String(sub.id);
+          const subMob = sub.mobile ? String(sub.mobile).replace(/\D/g, '') : '';
+          return !delSet.has(subId) && !(subMob.length >= 10 && delSet.has(`mob:${subMob}`));
+        });
+
+        if (validSubmissions.length === 0) return;
+
         setStudents(prev => {
           let hasNew = false;
           const merged = [...prev];
-          for (const sub of json.submissions) {
+          for (const sub of validSubmissions) {
+            const subId = String(sub.id);
+            const subMob = sub.mobile ? String(sub.mobile).replace(/\D/g, '') : '';
+            if (delSet.has(subId) || (subMob.length >= 10 && delSet.has(`mob:${subMob}`))) {
+              continue;
+            }
             const existsIndex = merged.findIndex(s => s.id === sub.id || (s.mobile && s.mobile === sub.mobile && s.name === sub.name));
             if (existsIndex === -1) {
               merged.unshift(sub);
@@ -238,6 +303,24 @@ export default function App() {
     }
   };
 
+  // Whenever deleted IDs change, purge any lingering deleted student from memory and local storage
+  useEffect(() => {
+    if (deletedStudentIds.size > 0) {
+      setStudents(prev => {
+        const filtered = prev.filter(s => {
+          const sId = String(s.id);
+          const sMob = s.mobile ? String(s.mobile).replace(/\D/g, '') : '';
+          return !deletedStudentIds.has(sId) && !(sMob.length >= 10 && deletedStudentIds.has(`mob:${sMob}`));
+        });
+        if (filtered.length !== prev.length) {
+          safeStorage.setItem('ubh_students', JSON.stringify(filtered));
+          return filtered;
+        }
+        return prev;
+      });
+    }
+  }, [deletedStudentIds]);
+
   // --- DATABASE INITIALIZATION ON MOUNT ---
   useEffect(() => {
     if (checkIsQuotaExceeded()) {
@@ -248,20 +331,81 @@ export default function App() {
     syncServerSubmissions();
     const serverSyncTimer = setInterval(syncServerSubmissions, 12000);
 
+    // Set up real-time sync for permanently deleted student IDs
+    const unsubDeletedStudentIds = setupCollectionSync<{ id: string | number; studentId?: number; mobile?: string }>(
+      'deletedStudentIds',
+      (data) => {
+        if (data && data.length > 0) {
+          setDeletedStudentIds(prev => {
+            const next = new Set(prev);
+            data.forEach(item => {
+              if (item.id) next.add(String(item.id));
+              if (item.studentId) next.add(String(item.studentId));
+              if (item.mobile) {
+                const clean = String(item.mobile).replace(/\D/g, '');
+                if (clean.length >= 10) next.add(`mob:${clean}`);
+              }
+            });
+            safeStorage.setItem('ubh_deleted_student_ids', JSON.stringify(Array.from(next)));
+            return next;
+          });
+        }
+      },
+      []
+    );
+
+    // Also sync past records from deletedStudentsHistory collection
+    const unsubDeletedHistory = setupCollectionSync<{ studentId?: number; mobile?: string }>(
+      'deletedStudentsHistory',
+      (data) => {
+        if (data && data.length > 0) {
+          setDeletedStudentIds(prev => {
+            const next = new Set(prev);
+            data.forEach(item => {
+              if (item.studentId) next.add(String(item.studentId));
+              if (item.mobile) {
+                const clean = String(item.mobile).replace(/\D/g, '');
+                if (clean.length >= 10) next.add(`mob:${clean}`);
+              }
+            });
+            safeStorage.setItem('ubh_deleted_student_ids', JSON.stringify(Array.from(next)));
+            return next;
+          });
+        }
+      },
+      []
+    );
+
     // Set up real-time sync for students
     const unsubStudents = setupCollectionSync<Student>(
       'students',
       (data) => {
-        if (data && data.length > 0) {
+        const cachedDel = safeStorage.getItem('ubh_deleted_student_ids');
+        const delSet = new Set<string>(cachedDel ? JSON.parse(cachedDel).map(String) : Array.from(deletedStudentIds));
+
+        // Filter out any student that has been deleted
+        const activeData = (data || []).filter(d => {
+          const dId = String(d.id);
+          const dMob = d.mobile ? String(d.mobile).replace(/\D/g, '') : '';
+          return !delSet.has(dId) && !(dMob.length >= 10 && delSet.has(`mob:${dMob}`));
+        });
+
+        if (activeData.length > 0) {
           const cached = safeStorage.getItem('ubh_students');
-          let combined = data;
+          let combined = activeData;
           if (cached) {
             try {
               const parsed: Student[] = JSON.parse(cached);
               if (Array.isArray(parsed) && parsed.length > 0) {
+                const activeParsed = parsed.filter(p => {
+                  const pId = String(p.id);
+                  const pMob = p.mobile ? String(p.mobile).replace(/\D/g, '') : '';
+                  return !delSet.has(pId) && !(pMob.length >= 10 && delSet.has(`mob:${pMob}`));
+                });
+
                 // Smart merge: Never overwrite a local room allotment with cloud "Unassigned"
-                combined = data.map(d => {
-                  const local = parsed.find(p => p.id === d.id);
+                combined = activeData.map(d => {
+                  const local = activeParsed.find(p => p.id === d.id);
                   if (!local) return d;
 
                   const localHasRoom = local.room && local.room !== 'Unassigned' && local.room !== 'Pending';
@@ -287,12 +431,6 @@ export default function App() {
 
                   return d;
                 });
-
-                // Also preserve any local-only students not yet received in this cloud snapshot
-                const localOnly = parsed.filter(p => !data.some(d => d.id === p.id));
-                if (localOnly.length > 0) {
-                  combined = [...combined, ...localOnly];
-                }
               }
             } catch (e) {}
           }
@@ -304,13 +442,14 @@ export default function App() {
             try {
               const parsed = JSON.parse(cached);
               if (Array.isArray(parsed) && parsed.length > 0) {
-                setStudents(parsed);
+                const activeParsed = parsed.filter(p => !delSet.has(String(p.id)));
+                setStudents(activeParsed);
                 setIsFirebaseConnected(true);
                 return;
               }
             } catch (e) {}
           }
-          setStudents(data);
+          setStudents(activeData);
         }
         setIsFirebaseConnected(true);
       },
@@ -569,6 +708,8 @@ export default function App() {
     window.addEventListener('firestore-quota-exceeded', handleQuotaExceeded);
 
     return () => {
+      if (typeof unsubDeletedStudentIds === 'function') unsubDeletedStudentIds();
+      if (typeof unsubDeletedHistory === 'function') unsubDeletedHistory();
       unsubStudents();
       unsubPayments();
       unsubComplaints();
@@ -667,18 +808,30 @@ export default function App() {
         fetchCollectionDocuments<HostelExpense>('expenses'),
       ]);
 
-      // 1. Reconcile students
-      let finalStudents = fStudents;
-      if (fStudents.length > 0) {
-        // Find any local student not in Firestore
-        const localOnly = students.filter(s => !fStudents.some(fs => fs.id === s.id));
-        if (localOnly.length > 0) {
-          await batchSaveDocuments('students', localOnly);
-          finalStudents = [...fStudents, ...localOnly];
-        }
+      // 1. Reconcile students (strictly excluding any deleted student)
+      const cachedDel = safeStorage.getItem('ubh_deleted_student_ids');
+      const delSet = new Set<string>(cachedDel ? JSON.parse(cachedDel).map(String) : Array.from(deletedStudentIds));
+
+      const activeFirestoreStudents = fStudents.filter(s => {
+        const sId = String(s.id);
+        const sMob = s.mobile ? String(s.mobile).replace(/\D/g, '') : '';
+        return !delSet.has(sId) && !(sMob.length >= 10 && delSet.has(`mob:${sMob}`));
+      });
+
+      let finalStudents = activeFirestoreStudents;
+      if (activeFirestoreStudents.length > 0) {
+        // Active Firestore documents are the primary source of truth
+        finalStudents = activeFirestoreStudents;
       } else if (students.length > 0) {
-        await batchSaveDocuments('students', students);
-        finalStudents = students;
+        const activeLocal = students.filter(s => {
+          const sId = String(s.id);
+          const sMob = s.mobile ? String(s.mobile).replace(/\D/g, '') : '';
+          return !delSet.has(sId) && !(sMob.length >= 10 && delSet.has(`mob:${sMob}`));
+        });
+        if (activeLocal.length > 0) {
+          await batchSaveDocuments('students', activeLocal);
+          finalStudents = activeLocal;
+        }
       }
       setStudents(finalStudents);
       safeStorage.setItem('ubh_students', JSON.stringify(finalStudents));
@@ -1131,8 +1284,8 @@ export default function App() {
 
   // Deleting records
   const handleDeleteStudent = async (id: number, reason: string) => {
-    if (!session || session.role !== 'master') {
-      showToast('Only Master Admin can delete student records! ⚠️', true);
+    if (!session) {
+      showToast('कृपया पहले एडमिन लॉगिन करें! ⚠️', true);
       return;
     }
 
@@ -1140,33 +1293,96 @@ export default function App() {
     if (!studentObj) return;
 
     const studentName = studentObj.name || 'Student';
-    
-    // Save to deleted students history in Firestore for audit log
+    const studentMobile = studentObj.mobile ? String(studentObj.mobile).replace(/\D/g, '') : '';
+    const strId = String(id);
+    const normName = studentName.trim().toLowerCase();
+
+    // 1. Identify all duplicate or matching IDs for this student (same ID, same mobile, or identical name)
+    const matchingIds = new Set<string>([strId]);
+    const updatedDelSet = new Set(deletedStudentIds);
+    updatedDelSet.add(strId);
+    if (studentMobile.length >= 10) {
+      updatedDelSet.add(`mob:${studentMobile}`);
+    }
+
+    students.forEach(s => {
+      const sId = String(s.id);
+      const sMob = s.mobile ? String(s.mobile).replace(/\D/g, '') : '';
+      const sNorm = (s.name || '').trim().toLowerCase();
+      if (
+        sId === strId ||
+        (studentMobile.length >= 10 && sMob === studentMobile) ||
+        (sNorm.length > 2 && sNorm === normName && (s.room === studentObj.room || s.father === studentObj.father))
+      ) {
+        matchingIds.add(sId);
+        updatedDelSet.add(sId);
+        if (sMob.length >= 10) updatedDelSet.add(`mob:${sMob}`);
+      }
+    });
+
+    // 2. Immediately register in persistent deleted blacklist
+    setDeletedStudentIds(updatedDelSet);
+    safeStorage.setItem('ubh_deleted_student_ids', JSON.stringify(Array.from(updatedDelSet)));
+
+    // 3. Remove all matching from React state and localStorage immediately
+    const newArr = students.filter(s => !matchingIds.has(String(s.id)));
+    setStudents(newArr);
+    safeStorage.setItem('ubh_students', JSON.stringify(newArr));
+
+    // 4. Delete all matching from Server Submissions JSON (data/student_submissions.json)
+    for (const mId of matchingIds) {
+      try {
+        await fetch(`/api/submissions/${mId}?mobile=${encodeURIComponent(studentObj.mobile || '')}`, {
+          method: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Error deleting student submission from server file:', err);
+      }
+    }
+
+    // 5. Delete all matching from Firestore students collection
+    for (const mId of matchingIds) {
+      try {
+        await deleteDocument('students', mId);
+      } catch (err) {
+        console.error('Error deleting student from Firestore:', err);
+      }
+    }
+
+    // 6. Store in Firestore deletedStudentIds for persistent tombstones across all devices
+    for (const mId of matchingIds) {
+      try {
+        await saveDocument('deletedStudentIds', mId, {
+          id: mId,
+          studentId: mId,
+          studentName,
+          mobile: studentObj.mobile || '',
+          room: studentObj.room || '',
+          deletedAt: new Date().toISOString(),
+          deletedBy: session.name || 'Admin',
+          reason: reason || 'Permanent removal'
+        });
+      } catch (err) {
+        console.error('Error saving deleted student log in Firestore:', err);
+      }
+    }
+
+    // 7. Store audit history
     try {
       await saveDocument('deletedStudentsHistory', `${id}-${Date.now()}`, {
         studentId: id,
         studentName,
         room: studentObj.room,
+        mobile: studentObj.mobile || '',
         deletedAt: new Date().toISOString(),
-        deletedBy: session.name || 'Master Admin',
-        reason: reason || 'No reason provided'
+        deletedBy: session.name || 'Admin',
+        reason: reason || 'Permanent removal'
       });
     } catch (err) {
-      console.error('Error saving deleted student log:', err);
+      console.error('Error saving deleted student audit log in Firestore:', err);
     }
 
-    // Explicitly delete from Firestore
-    try {
-      await deleteDocument('students', id);
-    } catch (err) {
-      console.error('Error deleting student from Firestore:', err);
-    }
-
-    const newArr = students.filter(s => s.id !== id);
-    setStudents(newArr);
-    safeStorage.setItem('ubh_students', JSON.stringify(newArr));
-    
-    showToast(`Removed registration file for ${studentName}. 🗑️`);
+    showToast(`विद्यार्थी ${studentName} का रिकॉर्ड पूरी तरह हटा दिया गया है। 🗑️`);
   };
 
   // Registering or Correcting payment collections
