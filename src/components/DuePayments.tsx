@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { MessageSquare, AlertOctagon, AlertCircle, Calendar, Users, Filter, Clock, CheckCircle2, ChevronRight, RefreshCw, PhoneCall, Copy, Download, FileSpreadsheet, Printer, Smartphone } from 'lucide-react';
 import { Student } from '../types';
+import { sortStudentsByRoom } from '../utils/roomSort';
 
 interface DuePaymentsProps {
   students: Student[];
@@ -21,25 +22,27 @@ export default function DuePayments({ students, viewMode }: DuePaymentsProps) {
 
   const dueStudents = students.filter(s => s.due > 0);
 
-  const filteredDueStudents = dueStudents.filter(s => {
-    const matchesSearch = outstandingSearch ? (
-      s.name.toLowerCase().includes(outstandingSearch.toLowerCase()) ||
-      s.room.toLowerCase().includes(outstandingSearch.toLowerCase())
-    ) : true;
+  const filteredDueStudents = sortStudentsByRoom(
+    dueStudents.filter(s => {
+      const matchesSearch = outstandingSearch ? (
+        s.name.toLowerCase().includes(outstandingSearch.toLowerCase()) ||
+        s.room.toLowerCase().includes(outstandingSearch.toLowerCase())
+      ) : true;
 
-    if (installmentFilter === 'All') return matchesSearch;
-    
-    const type = (s.installmentType || 'Monthly').trim().toLowerCase();
-    
-    if (installmentFilter === 'Monthly') {
-      return matchesSearch && type === 'monthly';
-    }
-    if (installmentFilter === 'Installments') {
-      return matchesSearch && type !== 'monthly';
-    }
-    // Specific match like "One Time", "2 Installments" etc.
-    return matchesSearch && type === installmentFilter.toLowerCase();
-  });
+      if (installmentFilter === 'All') return matchesSearch;
+      
+      const type = (s.installmentType || 'Monthly').trim().toLowerCase();
+      
+      if (installmentFilter === 'Monthly') {
+        return matchesSearch && type === 'monthly';
+      }
+      if (installmentFilter === 'Installments') {
+        return matchesSearch && type !== 'monthly';
+      }
+      // Specific match like "One Time", "2 Installments" etc.
+      return matchesSearch && type === installmentFilter.toLowerCase();
+    })
+  );
 
   const showCopyToast = (msg: string) => {
     setCopyStatus(msg);

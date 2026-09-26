@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Student } from '../types';
+import { sortStudentsByRoom } from '../utils/roomSort';
 
 interface VisitorFormProps {
   students: Student[];
@@ -71,9 +72,9 @@ export default function VisitorForm({ students, onSubmit, onCancel, onShowToast 
             className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:border-[#FF6B35] bg-white cursor-pointer outline-none font-bold text-gray-800"
           >
             <option value="">Select Student...</option>
-            {students.map(s => (
+            {sortStudentsByRoom(students).map(s => (
               <option key={s.id} value={s.id}>
-                {s.name} (Room {s.room})
+                Room {s.room || 'Unassigned'} — {s.name}
               </option>
             ))}
           </select>

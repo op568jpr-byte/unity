@@ -10,7 +10,7 @@ interface PaymentManagementProps {
   onOpenReceivePayment: () => void;
   onPrintReceipt: (payment: Payment) => void;
   onEditPayment: (payment: Payment) => void;
-  onDeletePayment: (paymentId: number) => void;
+  onDeletePayment: (paymentId: number, reason?: string) => void;
 }
 
 export default function PaymentManagement({
@@ -326,16 +326,18 @@ export default function PaymentManagement({
       <ConfirmationModal
         isOpen={paymentToDelete !== null}
         onClose={() => setPaymentToDelete(null)}
-        onConfirm={() => {
+        onConfirm={(reason) => {
           if (paymentToDelete) {
-            onDeletePayment(paymentToDelete.id);
+            onDeletePayment(paymentToDelete.id, reason);
           }
         }}
-        title="Void / Delete Receipt Log"
-        message={`⚠️ WARNING: Are you sure you want to VOID/DELETE receipt #${paymentToDelete?.receipt || ''}? This will deduct ₹${paymentToDelete?.amount || 0} from student '${paymentToDelete?.studentName || ''}' paid fee record and add it back to their dues!`}
-        confirmText="Yes, Void / Delete Receipt"
-        cancelText="Cancel"
+        title="पेमेंट स्लिप डिलीट करें (Delete Payment Receipt)"
+        message={`⚠️ क्या आप छात्र '${paymentToDelete?.studentName || ''}' (कमरा: ${paymentToDelete?.room || ''}) की पेमेंट रसीद #${paymentToDelete?.receipt || ''} (राशि: ₹${paymentToDelete?.amount || 0}) को डिलीट करना चाहते हैं? रसीद डिलीट करने से यह राशि छात्र के कुल जमा से कटकर बकाया में वापस जुड़ जाएगी। कृपया आगे बढ़ने के लिए कारण दर्ज करें:`}
+        confirmText="हाँ, रसीद डिलीट करें"
+        cancelText="रद्द करें (Cancel)"
         type="danger"
+        requireReason={true}
+        reasonPlaceholder="पेमेंट स्लिप डिलीट करने का कारण लिखें (उदा: गलत अमाउंट भर दिया था / डुप्लीकेट रसीद / टेस्ट एंट्री / गलत छात्र)..."
       />
 
     </div>

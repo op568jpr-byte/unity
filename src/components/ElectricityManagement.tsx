@@ -4,6 +4,7 @@ import {
   TrendingUp, PlusCircle, History, Info, AlertCircle, Copy, Check
 } from 'lucide-react';
 import { Student } from '../types';
+import { sortStudentsByRoom } from '../utils/roomSort';
 
 interface ElectricityManagementProps {
   students: Student[];
@@ -34,12 +35,14 @@ export default function ElectricityManagement({
   const [shouldAddToDues, setShouldAddToDues] = useState(true);
   const [selectedHistoryStudent, setSelectedHistoryStudent] = useState<Student | null>(null);
 
-  // Filter out active students
+  // Filter out active students and sort by room number
   const activeStudents = students.filter(s => s.status === 'Active');
 
-  const filteredStudents = activeStudents.filter(s => 
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    (s.room && s.room.toString().includes(searchTerm))
+  const filteredStudents = sortStudentsByRoom(
+    activeStudents.filter(s => 
+      s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      (s.room && s.room.toString().includes(searchTerm))
+    )
   );
 
   const handleOpenReadingModal = (student: Student) => {

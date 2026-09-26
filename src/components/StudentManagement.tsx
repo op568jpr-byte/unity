@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Search, UserPlus, Eye, Trash2, Filter, AlertCircle, PhoneCall, Info, Link, PenSquare, Share2, Copy, Check, ExternalLink, MessageCircle, X } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Search, UserPlus, Eye, Trash2, Filter, AlertCircle, PhoneCall, Info, Link, PenSquare, Share2, Copy, Check, ExternalLink, MessageCircle, X, ArrowUpDown } from 'lucide-react';
 import { Student, RoomSharing, StudentStatus } from '../types';
 import { getLiveAppUrl } from '../utils/url';
+import { sortStudentsByRoom } from '../utils/roomSort';
 import ConfirmationModal from './ConfirmationModal';
 
 interface StudentManagementProps {
@@ -29,6 +30,7 @@ export default function StudentManagement({
   const [studentToDelete, setStudentToDelete] = useState<Student | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sortBy, setSortBy] = useState<'room-asc' | 'room-desc' | 'name-asc' | 'due-desc'>('room-asc');
 
   const registrationLink = getLiveAppUrl() + '?mode=student-form';
 
@@ -57,16 +59,30 @@ export default function StudentManagement({
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
 
-  const filteredStudents = students.filter(s => {
-    const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          s.room.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          s.mobile.includes(searchTerm);
-    
-    const matchesSharing = sharingFilter === 'All' || s.sharing === sharingFilter;
-    const matchesStatus = statusFilter === 'All' || s.status === statusFilter;
+  // Student list sorted by Room Number according to user requirement
+  const filteredStudents = useMemo(() => {
+    const list = students.filter(s => {
+      const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                            s.room.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                            s.mobile.includes(searchTerm);
+      
+      const matchesSharing = sharingFilter === 'All' || s.sharing === sharingFilter;
+      const matchesStatus = statusFilter === 'All' || s.status === statusFilter;
 
-    return matchesSearch && matchesSharing && matchesStatus;
-  });
+      return matchesSearch && matchesSharing && matchesStatus;
+    });
+
+    if (sortBy === 'room-asc') {
+      return sortStudentsByRoom(list, true);
+    } else if (sortBy === 'room-desc') {
+      return sortStudentsByRoom(list, false);
+    } else if (sortBy === 'name-asc') {
+      return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    } else if (sortBy === 'due-desc') {
+      return [...list].sort((a, b) => (b.due || 0) - (a.due || 0));
+    }
+    return sortStudentsByRoom(list, true);
+  }, [students, searchTerm, sharingFilter, statusFilter, sortBy]);
 
   const avatarColors = [
     'bg-[#FF6B35] text-white',
@@ -122,6 +138,22 @@ export default function StudentManagement({
               <option value="All">All statuses</option>
               <option value="Active">Active</option>
               <option value="Notice">Notice</option>
+            </select>
+          </div>
+
+          {/* Sort selector - defaulted to Room Number */}
+          <div className="flex items-center gap-1 bg-gray-50 border border-gray-100 p-1.5 rounded-xl text-xs">
+            <span className="text-gray-400 px-1 font-semibold">क्रम:</span>
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as any)}
+              className="bg-transparent border-0 outline-none font-bold text-gray-700 cursor-pointer"
+              title="छात्रों की सूची का क्रम चुनें"
+            >
+              <option value="room-asc">कमरा नं. अनुसार (Room No. ↑)</option>
+              <option value="room-desc">कमरा नं. (Room No. ↓)</option>
+              <option value="name-asc">नाम अनुसार (Name A-Z)</option>
+              <option value="due-desc">बकाया राशि (Highest Due)</option>
             </select>
           </div>
 
@@ -186,7 +218,18 @@ export default function StudentManagement({
           <thead>
             <tr className="bg-gradient-to-r from-[#1A1A2E] to-[#0F3460] text-white text-[11px] uppercase tracking-wider font-semibold">
               <th className="py-4.5 px-5">Student Details</th>
-              <th className="py-4.5 px-5">Warden Room</th>
+              <th 
+                className="py-4.5 px-5 cursor-pointer hover:bg-white/10 transition select-none"
+                onClick={() => setSortBy(prev => prev === 'room-asc' ? 'room-desc' : 'room-asc')}
+                title="कमरा नंबर के अनुसार क्रम बदलें (Click to sort by Room No.)"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span>Warden Room (कमरा)</span>
+                  <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded font-mono font-bold">
+                    {sortBy === 'room-asc' ? '↑' : sortBy === 'room-desc' ? '↓' : '↕'}
+                  </span>
+                </div>
+              </th>
               <th className="py-4.5 px-5">Beds sharing</th>
               <th className="py-4.5 px-5">Contact & City</th>
               <th className="py-4.5 px-5 text-right" title="Student Hostel Fee Due (Security deposit slip already issued/excluded)">

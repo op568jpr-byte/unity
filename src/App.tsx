@@ -1516,7 +1516,12 @@ export default function App() {
   };
 
   // Voiding / Deleting a specific recorded payment completely
-  const handleDeletePayment = (paymentId: number) => {
+  const handleDeletePayment = async (paymentId: number, reason?: string) => {
+    if (!session) {
+      showToast('कृपया पहले एडमिन लॉगिन करें! ⚠️', true);
+      return;
+    }
+
     const pay = payments.find(p => p.id === paymentId);
     if (!pay) return;
 
@@ -1537,9 +1542,48 @@ export default function App() {
     });
 
     const filteredPayments = payments.filter(p => p.id !== paymentId);
-    handleStudentsUpdate(revertedStudents);
-    handlePaymentsUpdate(filteredPayments);
-    showToast(`Voided receipt #${pay.receipt} completely. Balances reverted. 🗑️`);
+    await handleStudentsUpdate(revertedStudents);
+    await handlePaymentsUpdate(filteredPayments);
+
+    // Save audit log of deleted payment with reason
+    try {
+      const deleteRecord = {
+        id: Date.now(),
+        paymentId: pay.id,
+        receipt: pay.receipt,
+        studentName: pay.studentName,
+        studentId: pay.studentId,
+        room: pay.room,
+        amount: pay.amount,
+        paymentDate: pay.date,
+        deletedAt: new Date().toISOString(),
+        deletedDateFormatted: new Date().toLocaleString('en-IN'),
+        deletedBy: session?.username || session?.role || 'Admin',
+        reason: reason || 'कारण दर्ज नहीं किया गया'
+      };
+      await saveDocument('voided_payments', `${pay.id}_${Date.now()}`, deleteRecord);
+    } catch (e) {
+      console.warn('Could not save voided payment record to cloud:', e);
+    }
+
+    // Direct deletion from Firestore payments collection by ID & receipt
+    try {
+      await deleteDocument('payments', pay.id);
+      if (pay.receipt) {
+        await deleteDocument('payments', pay.receipt);
+      }
+    } catch (e) {}
+
+    // Update server state JSON as well
+    try {
+      fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payments: filteredPayments, students: revertedStudents })
+      }).catch(() => {});
+    } catch (e) {}
+
+    showToast(`पेमेंट रसीद #${pay.receipt} डिलीट कर दी गई। (कारण: ${reason || 'हटाया गया'}) 🗑️`);
   };
 
   // Filing active complaints

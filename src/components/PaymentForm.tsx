@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PaymentMode, Student, Payment } from '../types';
 import { Search, Calendar } from 'lucide-react';
+import { sortStudentsByRoom } from '../utils/roomSort';
 
 interface PaymentFormProps {
   students: Student[];
@@ -189,14 +190,16 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
     });
   };
 
-  // Filter students based on search term (name or room)
-  const filteredStudents = students.filter(s => {
-    const term = searchTerm.toLowerCase();
-    const matchesName = s.name?.toLowerCase().includes(term);
-    const matchesRoom = s.room?.toLowerCase().includes(term);
-    const matchesMobile = s.mobile?.toLowerCase().includes(term);
-    return matchesName || matchesRoom || matchesMobile;
-  });
+  // Filter students based on search term (name, room, or mobile) and sort by Room Number
+  const filteredStudents = sortStudentsByRoom(
+    students.filter(s => {
+      const term = searchTerm.toLowerCase();
+      const matchesName = s.name?.toLowerCase().includes(term);
+      const matchesRoom = s.room?.toLowerCase().includes(term);
+      const matchesMobile = s.mobile?.toLowerCase().includes(term);
+      return matchesName || matchesRoom || matchesMobile;
+    })
+  );
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-4 font-sans text-xs sm:text-sm">
@@ -252,7 +255,7 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
           <option value="">-- Choose Student From List --</option>
           {filteredStudents.map(s => (
             <option key={s.id} value={s.id}>
-              {s.name} (Room {s.room})
+              Room {s.room || 'Unassigned'} — {s.name}
             </option>
           ))}
           {filteredStudents.length === 0 && (
