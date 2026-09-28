@@ -4,7 +4,7 @@ import {
   UserPlus, Search, Landmark, ClipboardList, PenTool, Settings, 
   MapPlus, Sparkles, Building, ChevronRight, Download, Clock, PenSquare,
   Cake, Gift, Zap, Calculator, FileText, CheckCircle2, RefreshCw,
-  Share2, Copy, Check, ExternalLink, MessageCircle, X
+  Share2, Copy, Check, ExternalLink, MessageCircle, X, Eye, EyeOff
 } from 'lucide-react';
 import { Student, Payment, Complaint, Visitor, HostelSettings, UserSession, isSecurityDepositPayment, HostelExpense, PartnerWithdrawal } from '../types';
 import Modal from './Modal';
@@ -43,6 +43,27 @@ export default function DashboardHome({
 }: DashboardHomeProps) {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ubh_hide_dashboard_amounts') === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
+
+  const toggleHideAmounts = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsAmountsHidden(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ubh_hide_dashboard_amounts', String(next));
+      } catch (err) {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   const totalCapacity = typeof settings.totalBeds === 'number' && settings.totalBeds > 0 ? settings.totalBeds : 93;
 
   const registrationLink = getLiveAppUrl() + '?mode=student-form';
@@ -110,21 +131,10 @@ export default function DashboardHome({
     return false;
   };
 
-  // Only students admitted in 2026 or later as requested by hostel owner
-  const students2026Onwards = students.filter(s => isAdmission2026OrAfter(s));
-  const studentIds2026 = new Set(students2026Onwards.map(s => s.id));
-
-  // Security payments associated with 2026+ admissions
-  const securityPayments2026 = securityPayments.filter(p => {
-    if (p.studentId && studentIds2026.has(p.studentId)) return true;
-    const match = (p.date || '').match(/\b(20\d{2})\b/);
-    if (match) return parseInt(match[1], 10) >= 2026;
-    return false;
-  });
-
-  const totalSecurityHeld = securityPayments2026.reduce((sum, p) => sum + p.amount, 0);
-  const totalRegisteredSecurity = students2026Onwards.reduce((sum, s) => sum + (s.securityDeposit || 0), 0);
-  const securityDisplayAmount = totalSecurityHeld > 0 ? totalSecurityHeld : totalRegisteredSecurity;
+  // Security deposit payments collected (सभी सिक्योरिटी रसीदें - Online/Cash)
+  const totalSecurityPaid = securityPayments.reduce((sum, p) => sum + p.amount, 0);
+  const totalRegisteredSecurity = students.reduce((sum, s) => sum + (s.securityDeposit || 0), 0);
+  const securityDisplayAmount = totalSecurityPaid > 0 ? totalSecurityPaid : totalRegisteredSecurity;
 
   // Helper to parse DD/MM/YYYY or YYYY-MM-DD dates
   const parseJoinDate = (dateStr: string) => {
@@ -402,7 +412,7 @@ export default function DashboardHome({
     // Master Admin sees Net Collection (Fees minus Expenses). Staff login me financial privacy rahegi.
     ...(isMaster ? [{
       label: "Net Collection",
-      value: `₹${netCollectionAmount.toLocaleString('en-IN')}`,
+      value: isAmountsHidden ? "••••••" : `₹${netCollectionAmount.toLocaleString('en-IN')}`,
       sub: "खर्च कटने के बाद (Net after expenses)",
       colorClass: netCollectionAmount >= 0 ? "text-emerald-700 bg-emerald-50 border-emerald-100" : "text-rose-600 bg-rose-50 border-rose-100",
       icon: <IndianRupee className={`w-5 h-5 ${netCollectionAmount >= 0 ? "text-emerald-600" : "text-rose-600"}`} />
@@ -453,11 +463,35 @@ export default function DashboardHome({
         {stats.map((s, idx) => (
           <div key={idx} className="bg-white border border-gray-150 p-5 rounded-2xl hover:shadow-md transition-shadow flex flex-col justify-between">
             <div>
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 border ${s.colorClass}`}>
-                {s.icon}
+              <div className="flex items-center justify-between mb-3">
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center border ${s.colorClass}`}>
+                  {s.icon}
+                </div>
+                {s.label === "Net Collection" && (
+                  <button
+                    type="button"
+                    onClick={toggleHideAmounts}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-extrabold text-gray-600 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200 transition cursor-pointer active:scale-95 shadow-xs"
+                    title={isAmountsHidden ? "रकम दिखाएं (Show Collection)" : "रकम छुपाएं (Hide Collection)"}
+                  >
+                    {isAmountsHidden ? (
+                      <>
+                        <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-emerald-700">Show</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5 text-gray-500" />
+                        <span className="text-gray-600">Hide</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
               <p className="text-[11px] text-gray-400 font-bold uppercase tracking-wider">{s.label}</p>
-              <h4 className="text-lg sm:text-2xl font-black text-gray-800 mt-1 leading-none">{s.value}</h4>
+              <h4 className="text-lg sm:text-2xl font-black text-gray-800 mt-1 leading-none">
+                {s.label === "Net Collection" && isAmountsHidden ? "••••••" : s.value}
+              </h4>
               <span className="text-[9px] text-gray-400 font-medium block mt-1.5 leading-tight">{s.sub}</span>
             </div>
             
@@ -486,28 +520,32 @@ export default function DashboardHome({
             )}
 
             {isMaster && s.label === "Net Collection" && (
-              <div className="mt-3 pt-2.5 border-t border-dashed border-gray-150 flex flex-col gap-1 text-[10px] text-gray-500 font-bold">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-gray-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    Cash Fees:
-                  </span>
-                  <span className="text-gray-800 font-black">₹{cashCollectedAmount.toLocaleString('en-IN')}</span>
-                </div>
+              <div className="mt-3 pt-2.5 border-t border-dashed border-gray-150 flex flex-col gap-1.5 text-[10px] text-gray-500 font-bold">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-gray-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                     Online Fees:
                   </span>
-                  <span className="text-gray-800 font-black">₹{onlineCollectedAmount.toLocaleString('en-IN')}</span>
+                  <span className="text-gray-800 font-black">
+                    {isAmountsHidden ? "••••••" : `₹${onlineCollectedAmount.toLocaleString('en-IN')}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-gray-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    Cash Fees:
+                  </span>
+                  <span className="text-gray-800 font-black">
+                    {isAmountsHidden ? "••••••" : `₹${cashCollectedAmount.toLocaleString('en-IN')}`}
+                  </span>
                 </div>
                 {securityDisplayAmount > 0 && (
-                  <div className="mt-1 pt-1.5 border-t border-amber-200 bg-amber-50/90 -mx-1 px-1.5 py-1 rounded-md text-amber-900 flex items-center justify-between">
-                    <span className="flex items-center gap-1 text-[9px] font-black" title="Total Security Amount for students admitted in 2026 and after (2026 के बाद एडमिशन लेने वाले छात्रों की सिक्योरिटी)">
-                      🛡️ Security (2026+ Admissions):
+                  <div className="mt-0.5 pt-1.5 border-t border-amber-200/80 bg-amber-50/80 -mx-1 px-1.5 py-1 rounded-md text-amber-900 flex items-center justify-between">
+                    <span className="flex items-center gap-1 text-[9px] font-black" title="Total Security Deposits Held (सिक्योरिटी अमानत राशि)">
+                      🛡️ Security:
                     </span>
                     <span className="font-black text-[10px] text-amber-950">
-                      ₹{securityDisplayAmount.toLocaleString('en-IN')}
+                      {isAmountsHidden ? "••••••" : `₹${securityDisplayAmount.toLocaleString('en-IN')}`}
                     </span>
                   </div>
                 )}
@@ -677,7 +715,7 @@ export default function DashboardHome({
                   <div className="text-right">
                     {isMaster ? (
                       <span className="text-xs sm:text-sm font-extrabold text-emerald-600">
-                        + ₹{p.amount.toLocaleString('en-IN')}
+                        {isAmountsHidden ? "+ ₹••••••" : `+ ₹${p.amount.toLocaleString('en-IN')}`}
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
