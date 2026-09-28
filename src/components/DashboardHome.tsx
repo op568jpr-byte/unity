@@ -6,7 +6,7 @@ import {
   Cake, Gift, Zap, Calculator, FileText, CheckCircle2, RefreshCw,
   Share2, Copy, Check, ExternalLink, MessageCircle, X
 } from 'lucide-react';
-import { Student, Payment, Complaint, Visitor, HostelSettings, UserSession, isSecurityDepositPayment } from '../types';
+import { Student, Payment, Complaint, Visitor, HostelSettings, UserSession, isSecurityDepositPayment, HostelExpense, PartnerWithdrawal } from '../types';
 import Modal from './Modal';
 import { getLiveAppUrl } from '../utils/url';
 
@@ -17,6 +17,8 @@ interface DashboardHomeProps {
   complaints: Complaint[];
   visitors: Visitor[];
   settings: HostelSettings;
+  expenses?: HostelExpense[];
+  partnerWithdrawals?: PartnerWithdrawal[];
   onSaveSettings?: (updated: HostelSettings) => void;
   onNavigateTab: (tab: string) => void;
   onOpenQuickModal: (modalName: 'student' | 'payment' | 'complaint' | 'visitor') => void;
@@ -31,6 +33,8 @@ export default function DashboardHome({
   complaints,
   visitors,
   settings,
+  expenses = [],
+  partnerWithdrawals = [],
   onSaveSettings,
   onNavigateTab,
   onOpenQuickModal,
@@ -74,6 +78,9 @@ export default function DashboardHome({
 
   const dueStudentsCount = students.filter(s => s.due > 0).length;
   const pendingComplaintsCount = complaints.filter(c => c.status === 'Pending').length;
+  
+  const isMaster = session?.role === 'master';
+
   // Exclude Security Deposits from Total Collected as instructed by hostel owner
   const feePayments = payments.filter(p => !isSecurityDepositPayment(p));
   const securityPayments = payments.filter(p => isSecurityDepositPayment(p));
@@ -81,6 +88,12 @@ export default function DashboardHome({
   const totalCollectedAmount = feePayments.reduce((sum, p) => sum + p.amount, 0);
   const cashCollectedAmount = feePayments.filter(p => p.mode === 'Cash').reduce((sum, p) => sum + p.amount, 0);
   const onlineCollectedAmount = feePayments.filter(p => p.mode !== 'Cash').reduce((sum, p) => sum + p.amount, 0);
+
+  // Operational Expenses & Partner Withdrawals (खर्च एवं पार्टनर निकासी)
+  const totalExpensesAmount = (expenses || []).reduce((sum, e) => sum + (e.amount || 0), 0);
+  const totalWithdrawalsAmount = (partnerWithdrawals || []).reduce((sum, w) => sum + (w.amount || 0), 0);
+  const totalKharchAmount = totalExpensesAmount + totalWithdrawalsAmount;
+  const netCollectionAmount = totalCollectedAmount - totalKharchAmount;
 
   // Helper to identify students admitted in 2026 and after (2026 के बाद एडमिशन)
   const isAdmission2026OrAfter = (student: Student): boolean => {
@@ -386,7 +399,20 @@ export default function DashboardHome({
   const stats = [
     { label: "Total Active Students", value: totalActiveStudents, sub: `Capacity: ${totalCapacity} Total Seats`, colorClass: "text-emerald-600 bg-emerald-50 border-emerald-100", icon: <Users className="w-5 h-5 text-emerald-600" /> },
     { label: "Vacant Beds", value: vacantBeds, sub: `Out of ${totalCapacity} Total Capacity`, colorClass: "text-sky-600 bg-sky-50 border-sky-100", icon: <DoorOpen className="w-5 h-5 text-sky-600" /> },
-    { label: "Total Collected", value: `₹${totalCollectedAmount.toLocaleString('en-IN')}`, sub: "Fees & Rent (Security excluded)", colorClass: "text-[#FF6B35] bg-orange-50 border-orange-100", icon: <IndianRupee className="w-5 h-5 text-[#FF6B35]" /> },
+    // Master Admin sees Net Collection (Fees minus Expenses). Staff login me financial privacy rahegi.
+    ...(isMaster ? [{
+      label: "Net Collection",
+      value: `₹${netCollectionAmount.toLocaleString('en-IN')}`,
+      sub: "खर्च कटने के बाद (Net after expenses)",
+      colorClass: netCollectionAmount >= 0 ? "text-emerald-700 bg-emerald-50 border-emerald-100" : "text-rose-600 bg-rose-50 border-rose-100",
+      icon: <IndianRupee className={`w-5 h-5 ${netCollectionAmount >= 0 ? "text-emerald-600" : "text-rose-600"}`} />
+    }] : [{
+      label: "Campus Occupancy",
+      value: `${occupiedBeds} / ${totalCapacity}`,
+      sub: `${vacantBeds} vacant beds available`,
+      colorClass: "text-indigo-600 bg-indigo-50 border-indigo-100",
+      icon: <Building className="w-5 h-5 text-indigo-600" />
+    }]),
     { label: "Due Payments", value: dueStudentsCount, sub: "Requires instant attention", colorClass: "text-rose-600 bg-rose-50 border-rose-100", icon: <AlertTriangle className="w-5 h-5 text-rose-600" /> },
     { 
       label: "Upcoming Payments", 
@@ -459,7 +485,7 @@ export default function DashboardHome({
               </div>
             )}
 
-            {s.label === "Total Collected" && (
+            {isMaster && s.label === "Net Collection" && (
               <div className="mt-3 pt-2.5 border-t border-dashed border-gray-150 flex flex-col gap-1 text-[10px] text-gray-500 font-bold">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-gray-400">
@@ -649,9 +675,15 @@ export default function DashboardHome({
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-xs sm:text-sm font-extrabold text-emerald-600">
-                      + ₹{p.amount.toLocaleString('en-IN')}
-                    </span>
+                    {isMaster ? (
+                      <span className="text-xs sm:text-sm font-extrabold text-emerald-600">
+                        + ₹{p.amount.toLocaleString('en-IN')}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
+                        Receipt #{p.receipt}
+                      </span>
+                    )}
                     <span className="text-[9px] text-gray-400 block mt-1 font-medium">{p.date}</span>
                   </div>
                 </div>

@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { PaymentMode, Student, Payment } from '../types';
 import { Search, Calendar } from 'lucide-react';
 import { sortStudentsByRoom } from '../utils/roomSort';
+import { calculateStudentDues } from '../utils/feeBreakdown';
 
 interface PaymentFormProps {
   students: Student[];
+  payments?: Payment[];
   onSubmit: (data: { 
     studentId: number; 
     amount: number; 
@@ -61,7 +63,7 @@ const formatYYYYMMDDToDDMMYYYY = (dateStr: string) => {
   return dateStr;
 };
 
-export default function PaymentForm({ students, onSubmit, onCancel, onShowToast, paymentToEdit, upiId }: PaymentFormProps) {
+export default function PaymentForm({ students, payments = [], onSubmit, onCancel, onShowToast, paymentToEdit, upiId }: PaymentFormProps) {
   // Load settings for dynamic UPI configuration
   const getSavedHostelSettings = () => {
     const cached = localStorage.getItem('ubh_settings');
@@ -153,6 +155,17 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
 
   const handleSchemeChange = (newScheme: string) => {
     setPaymentScheme(newScheme);
+    if (newScheme === 'Security Deposit' && studentId > 0 && amount === 0) {
+      const selStudent = students.find(s => s.id === studentId);
+      if (selStudent) {
+        const { securityDue, totalSecurityExpected } = calculateStudentDues(selStudent, payments);
+        if (securityDue > 0) {
+          setAmount(securityDue);
+        } else if (totalSecurityExpected > 0) {
+          setAmount(totalSecurityExpected);
+        }
+      }
+    }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -272,11 +285,28 @@ export default function PaymentForm({ students, onSubmit, onCancel, onShowToast,
         {studentId > 0 && (() => {
           const selStudent = students.find(s => s.id === studentId);
           if (!selStudent) return null;
+          const { feeDue, securityDue, hasSecurity, totalSecurityExpected } = calculateStudentDues(selStudent, payments);
           return (
-            <div className="p-3 bg-white rounded-xl border border-gray-200 flex items-center justify-between text-xs shadow-xs">
+            <div className="p-3 bg-white rounded-xl border border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-xs">
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-gray-900 text-sm">{selStudent.name}</span>
                 <span className="text-gray-600 font-bold bg-gray-100 px-2.5 py-1 rounded-lg">कमरा {selStudent.room}</span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="bg-rose-50 text-rose-700 border border-rose-200/80 px-2.5 py-1 rounded-lg font-black text-[11px]">
+                  Fee Due: ₹{feeDue.toLocaleString('en-IN')}
+                </span>
+                {hasSecurity && (
+                  securityDue > 0 ? (
+                    <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg font-bold text-[11px]">
+                      🛡️ S Due: ₹{securityDue.toLocaleString('en-IN')}
+                    </span>
+                  ) : (
+                    <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold text-[11px]">
+                      ✓ Security Paid (₹{totalSecurityExpected.toLocaleString('en-IN')})
+                    </span>
+                  )
+                )}
               </div>
             </div>
           );

@@ -1,12 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { Search, UserPlus, Eye, Trash2, Filter, AlertCircle, PhoneCall, Info, Link, PenSquare, Share2, Copy, Check, ExternalLink, MessageCircle, X, ArrowUpDown } from 'lucide-react';
-import { Student, RoomSharing, StudentStatus } from '../types';
+import { Student, RoomSharing, StudentStatus, Payment } from '../types';
 import { getLiveAppUrl } from '../utils/url';
 import { sortStudentsByRoom } from '../utils/roomSort';
+import { calculateStudentDues } from '../utils/feeBreakdown';
 import ConfirmationModal from './ConfirmationModal';
 
 interface StudentManagementProps {
   students: Student[];
+  payments?: Payment[];
   onDeleteStudent: (id: number, reason: string) => void;
   onOpenAddStudent: () => void;
   onViewDetails: (student: Student) => void;
@@ -17,6 +19,7 @@ interface StudentManagementProps {
 
 export default function StudentManagement({
   students,
+  payments = [],
   onDeleteStudent,
   onOpenAddStudent,
   onViewDetails,
@@ -79,10 +82,14 @@ export default function StudentManagement({
     } else if (sortBy === 'name-asc') {
       return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     } else if (sortBy === 'due-desc') {
-      return [...list].sort((a, b) => (b.due || 0) - (a.due || 0));
+      return [...list].sort((a, b) => {
+        const dueA = calculateStudentDues(a, payments).totalDue;
+        const dueB = calculateStudentDues(b, payments).totalDue;
+        return dueB - dueA;
+      });
     }
     return sortStudentsByRoom(list, true);
-  }, [students, searchTerm, sharingFilter, statusFilter, sortBy]);
+  }, [students, payments, searchTerm, sharingFilter, statusFilter, sortBy]);
 
   const avatarColors = [
     'bg-[#FF6B35] text-white',
@@ -232,8 +239,8 @@ export default function StudentManagement({
               </th>
               <th className="py-4.5 px-5">Beds sharing</th>
               <th className="py-4.5 px-5">Contact & City</th>
-              <th className="py-4.5 px-5 text-right" title="Student Hostel Fee Due (Security deposit slip already issued/excluded)">
-                Fee due <span className="text-[10px] text-gray-400 font-normal block">(फीस बाकी)</span>
+              <th className="py-4.5 px-5 text-right" title="Hostel Fee Due & Security Deposit breakdown">
+                Fee & Security Due <span className="text-[10px] text-gray-400 font-normal block">(फीस व सिक्योरिटी बाकी)</span>
               </th>
               <th className="py-4.5 px-5 text-center">Register Status</th>
               <th className="py-4.5 px-5 text-center">Action commands</th>
@@ -321,20 +328,36 @@ export default function StudentManagement({
                       </div>
                     </td>
 
-                    {/* Out due fee */}
+                    {/* Out due fee & Security Deposit Breakdown */}
                     <td className="py-4 px-5 text-right font-black">
                       {(() => {
-                        const feeDue = Math.max(0, (s.due || 0) - (s.securityDeposit || 0));
+                        const { feeDue, securityDue, hasSecurity, securityPaid, totalSecurityExpected } = calculateStudentDues(s, payments);
                         return (
-                          <div>
-                            <span className={feeDue > 0 ? "text-rose-600 bg-rose-50 px-2 py-1 rounded-md" : "text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md"}>
-                              ₹{feeDue.toLocaleString('en-IN')}
-                            </span>
-                            {s.securityDeposit && s.securityDeposit > 0 ? (
-                              <span className="block text-[10px] text-gray-400 font-medium mt-0.5" title="Security deposit slip already issued (धरोहर रसीद दी जा चुकी है)">
-                                (₹{s.securityDeposit.toLocaleString('en-IN')} Security Slip Issued)
+                          <div className="flex flex-col items-end gap-1">
+                            <div>
+                              <span className={feeDue > 0 ? "text-rose-600 bg-rose-50 border border-rose-200/60 px-2 py-1 rounded-md text-xs sm:text-sm font-black" : "text-emerald-600 bg-emerald-50 border border-emerald-200/60 px-2 py-1 rounded-md text-xs sm:text-sm font-black"}>
+                                ₹{feeDue.toLocaleString('en-IN')}
                               </span>
-                            ) : null}
+                            </div>
+                            {hasSecurity && (
+                              <div>
+                                {securityDue > 0 ? (
+                                  <span 
+                                    className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md"
+                                    title={`Security deposit pending: ₹${securityDue.toLocaleString('en-IN')} (out of ₹${totalSecurityExpected.toLocaleString('en-IN')})`}
+                                  >
+                                    <span>🛡️</span> ₹{securityDue.toLocaleString('en-IN')} S Due
+                                  </span>
+                                ) : (
+                                  <span 
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md"
+                                    title={`Security deposit fully paid: ₹${(securityPaid || s.securityDeposit || 0).toLocaleString('en-IN')}`}
+                                  >
+                                    <span>✓</span> ₹{(securityPaid || s.securityDeposit || 0).toLocaleString('en-IN')} Security Paid
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })()}

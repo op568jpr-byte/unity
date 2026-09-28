@@ -64,6 +64,7 @@ import StudentSelfRegistration from './components/StudentSelfRegistration';
 import StudentFeeDuesLookup from './components/StudentFeeDuesLookup';
 import MessMenuManagement from './components/MessMenuManagement';
 import DocumentViewer from './components/DocumentViewer';
+import { calculateStudentDues } from './utils/feeBreakdown';
 
 // --- SAFE STORAGE HELPERS ---
 const safeStorage = {
@@ -1414,7 +1415,7 @@ export default function App() {
           const nextPaidSum = Math.max(0, s.paid - paymentToEdit.amount);
           const totalExpected = s.finalPayableAmount !== undefined && s.finalPayableAmount > 0 
             ? s.finalPayableAmount 
-            : (s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0));
+            : ((s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0)) + (s.securityDeposit || 0));
           return {
             ...s,
             paid: nextPaidSum,
@@ -1430,7 +1431,7 @@ export default function App() {
           const nextPaidSum = s.paid + fields.amount;
           const totalExpected = s.finalPayableAmount !== undefined && s.finalPayableAmount > 0 
             ? s.finalPayableAmount 
-            : (s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0));
+            : ((s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0)) + (s.securityDeposit || 0));
           return {
             ...s,
             paid: nextPaidSum,
@@ -1494,7 +1495,7 @@ export default function App() {
         const nextPaidSum = s.paid + fields.amount;
         const totalExpected = s.finalPayableAmount !== undefined && s.finalPayableAmount > 0 
           ? s.finalPayableAmount 
-          : (s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0));
+          : ((s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0)) + (s.securityDeposit || 0));
         return {
           ...s,
           paid: nextPaidSum,
@@ -1531,7 +1532,7 @@ export default function App() {
         const nextPaidSum = Math.max(0, s.paid - pay.amount);
         const totalExpected = s.finalPayableAmount !== undefined && s.finalPayableAmount > 0 
           ? s.finalPayableAmount 
-          : (s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0));
+          : ((s.yearlyTotalFee !== undefined && s.yearlyTotalFee > 0 ? s.yearlyTotalFee : (s.fee || 0)) + (s.securityDeposit || 0));
         return {
           ...s,
           paid: nextPaidSum,
@@ -1919,6 +1920,8 @@ export default function App() {
               complaints={complaints}
               visitors={visitors}
               settings={settings}
+              expenses={expenses}
+              partnerWithdrawals={partnerWithdrawals}
               onSaveSettings={handleSaveSettings}
               onNavigateTab={setCurTab}
               onOpenQuickModal={(type) => openQuickActionModal(type)}
@@ -1933,6 +1936,7 @@ export default function App() {
           {curTab === 'students' && (
             <StudentManagement
               students={students}
+              payments={payments}
               onDeleteStudent={handleDeleteStudent}
               onOpenAddStudent={() => {
                 setStudentToEdit(null);
@@ -2110,6 +2114,7 @@ export default function App() {
       >
         <PaymentForm
           students={students}
+          payments={payments}
           onSubmit={handleRecordPayment}
           onCancel={() => {
             setIsPaymentModalOpen(false);
@@ -2198,6 +2203,7 @@ export default function App() {
                 onClick={() => {
                   const win = window.open('', '_blank');
                   if (!win) return;
+                  const viewDues = calculateStudentDues(selectedViewStudent, payments);
                   const profileHtml = `
                     <html>
                       <head>
@@ -2285,8 +2291,8 @@ export default function App() {
                             <div class="section-title">💰 FINANCIALS STATEMENTS</div>
                             <div class="row"><span class="label">Standard Month Rent:</span><span class="value">₹${selectedViewStudent.fee.toLocaleString('en-IN')}</span></div>
                             <div class="row"><span class="label">Total Paid Till Date:</span><span class="value" style="color:green;">₹${(selectedViewStudent.paid || 0).toLocaleString('en-IN')}</span></div>
-                            <div class="row"><span class="label">Hostel Fee Due:</span><span class="value" ${Math.max(0, (selectedViewStudent.due || 0) - (selectedViewStudent.securityDeposit || 0)) > 0 ? 'style="color:red;"' : ''}>₹${Math.max(0, (selectedViewStudent.due || 0) - (selectedViewStudent.securityDeposit || 0)).toLocaleString('en-IN')}</span></div>
-                            <div class="row"><span class="label">Security Deposit:</span><span class="value">₹${(selectedViewStudent.securityDeposit || 0).toLocaleString('en-IN')} (Slip Issued)</span></div>
+                            <div class="row"><span class="label">Hostel Fee Due:</span><span class="value" ${viewDues.feeDue > 0 ? 'style="color:red;"' : ''}>₹${viewDues.feeDue.toLocaleString('en-IN')}</span></div>
+                            <div class="row"><span class="label">Security Deposit:</span><span class="value" ${viewDues.securityDue > 0 ? 'style="color:#d97706;"' : 'style="color:green;"'}>₹${viewDues.totalSecurityExpected.toLocaleString('en-IN')} (${viewDues.securityDue > 0 ? `₹${viewDues.securityDue.toLocaleString('en-IN')} Due` : 'Paid ✓'})</span></div>
                             <div class="row"><span class="label">Billing Scheme:</span><span class="value">${selectedViewStudent.feePlan || 'Monthly Plan'}</span></div>
                           </div>
                         </div>
@@ -2385,14 +2391,20 @@ export default function App() {
               <div className="text-center">
                 <span className="text-[9px] text-rose-600 font-black block uppercase tracking-wider">Fee Due</span>
                 {(() => {
-                  const feeDue = Math.max(0, (selectedViewStudent.due || 0) - (selectedViewStudent.securityDeposit || 0));
+                  const viewDues = calculateStudentDues(selectedViewStudent, payments);
                   return (
                     <>
-                      <span className="font-extrabold text-rose-600 text-sm sm:text-base mt-0.5 block">₹{feeDue.toLocaleString('en-IN')}</span>
-                      {selectedViewStudent.securityDeposit ? (
-                        <span className="text-[9px] text-gray-400 font-bold block" title="Security deposit slip issued separately">
-                          (₹{selectedViewStudent.securityDeposit.toLocaleString('en-IN')} Sec Slip Given)
-                        </span>
+                      <span className="font-extrabold text-rose-600 text-sm sm:text-base mt-0.5 block">₹{viewDues.feeDue.toLocaleString('en-IN')}</span>
+                      {viewDues.hasSecurity ? (
+                        viewDues.securityDue > 0 ? (
+                          <span className="text-[9px] text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded font-black inline-block mt-1">
+                            🛡️ ₹{viewDues.securityDue.toLocaleString('en-IN')} S Due
+                          </span>
+                        ) : (
+                          <span className="text-[9px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold inline-block mt-1">
+                            ✓ ₹{viewDues.totalSecurityExpected.toLocaleString('en-IN')} Sec Paid
+                          </span>
+                        )
                       ) : null}
                     </>
                   );
