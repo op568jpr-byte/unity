@@ -1966,6 +1966,7 @@ export default function App() {
                 setIsPaymentModalOpen(true);
               }}
               onDeletePayment={handleDeletePayment}
+              settings={settings}
             />
           )}
 

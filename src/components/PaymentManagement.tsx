@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Landmark, Printer, Sparkles, Inbox, IndianRupee, CreditCard, Receipt, Search, Filter, Pencil, Trash2, AlertTriangle, AlertOctagon, Clock } from 'lucide-react';
-import { Payment, Student, isSecurityDepositPayment } from '../types';
+import { Payment, Student, HostelSettings, isSecurityDepositPayment } from '../types';
 import ConfirmationModal from './ConfirmationModal';
 import DuePayments from './DuePayments';
 
@@ -11,6 +11,7 @@ interface PaymentManagementProps {
   onPrintReceipt: (payment: Payment) => void;
   onEditPayment: (payment: Payment) => void;
   onDeletePayment: (paymentId: number, reason?: string) => void;
+  settings?: HostelSettings;
 }
 
 export default function PaymentManagement({
@@ -19,7 +20,8 @@ export default function PaymentManagement({
   onOpenReceivePayment,
   onPrintReceipt,
   onEditPayment,
-  onDeletePayment
+  onDeletePayment,
+  settings
 }: PaymentManagementProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [installmentFilter, setInstallmentFilter] = useState('All');
@@ -129,11 +131,11 @@ export default function PaymentManagement({
 
       {/* Conditionally Render Active Tab */}
       {activeTab === 'outstanding' && (
-        <DuePayments students={students} viewMode="outstanding" />
+        <DuePayments students={students} viewMode="outstanding" settings={settings} />
       )}
 
       {activeTab === 'upcoming' && (
-        <DuePayments students={students} viewMode="upcoming" />
+        <DuePayments students={students} viewMode="upcoming" settings={settings} />
       )}
 
       {activeTab === 'history' && (

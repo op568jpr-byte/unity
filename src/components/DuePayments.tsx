@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
-import { MessageSquare, AlertOctagon, AlertCircle, Calendar, Users, Filter, Clock, CheckCircle2, ChevronRight, RefreshCw, PhoneCall, Copy, Download, FileSpreadsheet, Printer, Smartphone } from 'lucide-react';
-import { Student } from '../types';
+import React, { useState, useEffect } from 'react';
+import { MessageSquare, AlertOctagon, AlertCircle, Calendar, Users, Filter, Clock, CheckCircle2, ChevronRight, RefreshCw, PhoneCall, Copy, Download, FileSpreadsheet, Printer, Smartphone, Megaphone, Send, X, Check } from 'lucide-react';
+import { Student, HostelSettings } from '../types';
 import { sortStudentsByRoom } from '../utils/roomSort';
 
 interface DuePaymentsProps {
   students: Student[];
   viewMode: 'outstanding' | 'upcoming';
+  settings?: HostelSettings;
 }
 
-export default function DuePayments({ students, viewMode }: DuePaymentsProps) {
+export default function DuePayments({ students, viewMode, settings }: DuePaymentsProps) {
   const [upcomingSearch, setUpcomingSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('All Months');
   const [planFilter, setPlanFilter] = useState('All');
@@ -19,6 +20,40 @@ export default function DuePayments({ students, viewMode }: DuePaymentsProps) {
   // Filter states for Outstanding Dues
   const [outstandingSearch, setOutstandingSearch] = useState('');
   const [installmentFilter, setInstallmentFilter] = useState('All');
+
+  // Bulk / Group WhatsApp Notice Modal states
+  const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
+  const [broadcastLang, setBroadcastLang] = useState<'hindi' | 'english' | 'bilingual'>('english');
+  const [broadcastDeadline, setBroadcastDeadline] = useState('');
+  const [includeUpiInBroadcast, setIncludeUpiInBroadcast] = useState(true);
+  const [broadcastText, setBroadcastText] = useState('');
+  const [broadcastCopied, setBroadcastCopied] = useState(false);
+
+  const hostelName = settings?.name || 'Unity Boys Hostel';
+  const hostelUpi = settings?.upi || 'gpay-12189467181@okbizaxis';
+  const hostelPhone = settings?.wa || settings?.phone?.split(',')[0]?.trim() || '8209696820';
+
+  const buildBroadcastTemplate = (lang: 'hindi' | 'english' | 'bilingual', deadline: string, showUpi: boolean) => {
+    const cleanDeadline = deadline.trim();
+    const deadlineHi = cleanDeadline ? ` *${cleanDeadline}* तक` : ' शीघ्र ही (समय पर)';
+    const deadlineEn = cleanDeadline ? ` by *${cleanDeadline}*` : ' at the earliest';
+    const upiLineHi = showUpi ? `\n💳 *UPI ID:* ${hostelUpi}\n📲 भुगतान के बाद स्क्रीनशॉट कार्यालय / WhatsApp (${hostelPhone}) पर भेजें।` : '';
+    const upiLineEn = showUpi ? `\n💳 *UPI ID:* ${hostelUpi}\n📲 Please share the payment screenshot on WhatsApp (${hostelPhone}) after transfer.` : '';
+
+    if (lang === 'hindi') {
+      return `🏛️ *${hostelName.toUpperCase()}, JAIPUR*\n📢 *आवश्यक सूचना (Fee Reminder)*\n\nप्रिय छात्रों एवं अभिभावकों,\n\nआप सभी को सूचित किया जाता है कि जिन छात्रों की हॉस्टल फीस बकाया (Due) है, वे कृपया *लेट फीस (Late Fee / Penalty)* से बचने के लिए अपनी बकाया फीस${deadlineHi} अवश्य जमा करवा दें।${upiLineHi}\n\n✅ *नोट:* जिन्होंने अपनी फीस पहले ही जमा करवा दी है, वे कृपया इस संदेश को इग्नोर (Ignore) करें।\n\nसहयोग के लिए धन्यवाद!\n*— वार्डन एवं प्रबंधन कार्यालय*\n📞 ${hostelPhone}`;
+    }
+
+    if (lang === 'english') {
+      return `🏛️ *${hostelName.toUpperCase()}, JAIPUR*\n📢 *IMPORTANT NOTICE: HOSTEL FEE REMINDER*\n\nDear Students & Parents,\n\nThis is a gentle reminder that students whose hostel fees are still pending are requested to clear their dues${deadlineEn} to avoid any *late fee / penalty charges*.${upiLineEn}\n\n✅ *Note:* Those who have already paid their fees may kindly ignore this message.\n\nThank you for your cooperation!\n*— Warden & Management Office*\n📞 ${hostelPhone}`;
+    }
+
+    return `🏛️ *${hostelName.toUpperCase()}, JAIPUR*\n📢 *HOSTEL FEE REMINDER / आवश्यक सूचना*\n\nDear Students & Parents,\n\nजिन छात्रों की हॉस्टल फीस अभी तक बकाया (Pending) है, वे कृपया *लेट फीस (Late Fee)* से बचने के लिए अपनी फीस${deadlineHi} जमा करवा दें।\nStudents whose hostel fees are pending are requested to clear their dues${deadlineEn} to avoid late fee charges.${upiLineEn}\n\n✅ *Note:* जिन्होंने फीस जमा कर दी है, वे कृपया इस मैसेज को इग्नोर करें। (Those who have already paid may kindly ignore this message.)\n\nThank you!\n*— Management Office, ${hostelName}*\n📞 ${hostelPhone}`;
+  };
+
+  useEffect(() => {
+    setBroadcastText(buildBroadcastTemplate(broadcastLang, broadcastDeadline, includeUpiInBroadcast));
+  }, [broadcastLang, broadcastDeadline, includeUpiInBroadcast, hostelName, hostelUpi, hostelPhone]);
 
   const dueStudents = students.filter(s => s.due > 0);
 
@@ -899,6 +934,16 @@ export default function DuePayments({ students, viewMode }: DuePaymentsProps) {
           </div>
           
           <div className="flex flex-wrap items-center gap-2">
+            {/* Group / Broadcast WhatsApp Message Button */}
+            <button
+              onClick={() => setIsBroadcastOpen(true)}
+              className="px-3 py-1.5 bg-[#25D366] hover:bg-[#1fb858] text-white font-extrabold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer transition active:scale-95 shadow-xs border border-[#25D366]/20"
+              title="सभी छात्रों/ग्रुप को एक साथ बकाया फीस व लेट फीस का प्रोफेशनल WhatsApp मैसेज भेजें"
+            >
+              <Megaphone className="w-3.5 h-3.5" />
+              <span>Group / Broadcast WA Notice</span>
+            </button>
+
             {/* Penalty Toggle */}
             <label className="flex items-center gap-1.5 cursor-pointer bg-amber-50 hover:bg-amber-100/80 px-2.5 py-1.5 rounded-lg border border-amber-200 text-xs font-black text-amber-800 select-none transition">
               <input 
@@ -1420,6 +1465,143 @@ export default function DuePayments({ students, viewMode }: DuePaymentsProps) {
         </div>
       </div>
       </>
+      )}
+
+      {/* Group / Broadcast WhatsApp Fee Notice Modal */}
+      {isBroadcastOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setIsBroadcastOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-gray-150 w-full max-w-xl p-6 space-y-5 relative animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#25D366]/15 flex items-center justify-center border border-[#25D366]/30 flex-shrink-0">
+                  <Megaphone className="w-5 h-5 text-[#1fb858]" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-800 leading-tight">
+                    Group / Broadcast WhatsApp Notice
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium mt-0.5">
+                    सभी छात्रों/ग्रुप में एक साथ भेजने के लिए प्रोफेशनल बकाया फीस रिमाइंडर
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsBroadcastOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Language Tabs */}
+            <div className="flex bg-gray-100 p-1 rounded-xl gap-1">
+              {[
+                { id: 'hindi' as const, label: 'हिंदी (Hindi)' },
+                { id: 'english' as const, label: 'English' },
+                { id: 'bilingual' as const, label: 'Both (हिंदी + Eng)' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setBroadcastLang(tab.id)}
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    broadcastLang === tab.id
+                      ? 'bg-white text-gray-900 shadow-xs'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Optional Customization Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-gray-150">
+              <div>
+                <label className="block text-[11px] font-extrabold text-gray-600 mb-1">
+                  अंतिम तिथि (Optional Last Date)
+                </label>
+                <input
+                  type="text"
+                  value={broadcastDeadline}
+                  onChange={(e) => setBroadcastDeadline(e.target.value)}
+                  placeholder="जैसे: 5 दिसंबर / 05-12-2026"
+                  className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-semibold text-gray-800 outline-none focus:border-[#25D366]"
+                />
+              </div>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-xl border border-gray-200 w-full text-xs font-bold text-gray-700 select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeUpiInBroadcast}
+                    onChange={(e) => setIncludeUpiInBroadcast(e.target.checked)}
+                    className="w-4 h-4 accent-[#25D366] rounded"
+                  />
+                  <span>UPI ID व संपर्क जोड़ें</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Editable Message Preview */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold text-gray-700">
+                  मैसेज प्रिव्यू (आप चाहें तो एडिट कर सकते हैं):
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setBroadcastText(buildBroadcastTemplate(broadcastLang, broadcastDeadline, includeUpiInBroadcast))}
+                  className="text-[11px] font-bold text-[#FF6B35] hover:underline cursor-pointer"
+                >
+                  Reset Template
+                </button>
+              </div>
+              <textarea
+                rows={10}
+                value={broadcastText}
+                onChange={(e) => setBroadcastText(e.target.value)}
+                className="w-full p-3.5 bg-emerald-50/30 border border-emerald-200 rounded-2xl text-xs sm:text-[13px] font-medium text-gray-800 leading-relaxed outline-none focus:border-[#25D366] focus:ring-2 focus:ring-[#25D366]/15 resize-y"
+              />
+            </div>
+
+            {/* Action Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  handleCopyText(broadcastText, 'WhatsApp Notice Copied! 📋');
+                  setBroadcastCopied(true);
+                  setTimeout(() => setBroadcastCopied(false), 2500);
+                }}
+                className={`w-full py-3 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer ${
+                  broadcastCopied
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-[#1A1A2E] hover:bg-[#2a2a47] text-white'
+                }`}
+              >
+                {broadcastCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {broadcastCopied ? 'Copied!' : 'Copy Message'}
+              </button>
+
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(broadcastText)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-3 bg-[#25D366] hover:bg-[#1fb858] text-white font-extrabold text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-2 transition shadow-md shadow-[#25D366]/20 active:scale-95"
+              >
+                <Send className="w-4 h-4" />
+                Send on WhatsApp Group
+              </a>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modern Floating Toast Notification */}
