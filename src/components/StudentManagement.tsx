@@ -311,7 +311,14 @@ export default function StudentManagement({
                             <span className="bg-amber-50 text-amber-600 text-[9px] uppercase font-black px-1.5 py-0.5 rounded">Papa</span>
                             <a href={`tel:${s.fatherMob}`} className="hover:underline font-bold text-gray-700">{s.fatherMob}</a>
                             <a
-                              href={`https://wa.me/91${s.fatherMob.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${s.father || 'Parent'}, this is a message from Unity Boys Hostel, Jaipur regarding ${s.name}'s hostel status. Please contact us for details.`)}`}
+                              href={(() => {
+                                const dues = calculateStudentDues(s, payments);
+                                const pendingAmt = dues.totalDue;
+                                const msg = pendingAmt > 0
+                                  ? `UNITY BOYS HOSTEL, JAIPUR\n📢 IMPORTANT NOTICE: HOSTEL FEE REMINDER\nDear Students & Parents,\nThis is a gentle reminder that students whose hostel fees are still pending are requested to clear their dues at the earliest to avoid any late fee / penalty charges.\n💳 UPI ID: gpay-12189467181@okbizaxis\n📲 Please share the payment screenshot on WhatsApp (8209696820) after transfer.\n✅ Note: Those who have already paid their fees may kindly ignore this message.\nThank you for your cooperation!\n— Warden & Management Office\n📞 8209696820, 9521512224`
+                                  : `UNITY BOYS HOSTEL, JAIPUR\nDear ${s.father || 'Parent'},\nThis is a message from Unity Boys Hostel, Jaipur regarding ${s.name} (Room ${s.room}). Please contact us for details.\n— Warden & Management Office\n📞 8209696820, 9521512224`;
+                                return `https://wa.me/91${s.fatherMob.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+                              })()}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center px-1 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-100 rounded-md text-[9px] ml-1 transition"
